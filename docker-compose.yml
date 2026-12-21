@@ -1,0 +1,27 @@
+services:
+  aliexpress-api:
+    build: .
+    image: aliexpress-api:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BROWSER_CDP_URL: ws://browser:3000?token=${BROWSER_TOKEN:?set BROWSER_TOKEN in .env}&stealth=true
+    ports:
+      - "8000:8000"
+    volumes:
+      - aliexpress-cache:/data
+    depends_on:
+      - browser
+
+  # A headless Chrome for product detail and descriptions. Only the API container uses it.
+  browser:
+    image: ghcr.io/browserless/chromium:v2.66.1
+    restart: unless-stopped
+    environment:
+      TOKEN: ${BROWSER_TOKEN:?set BROWSER_TOKEN in .env}
+      CONCURRENT: "2"
+      TIMEOUT: "120000"
+    shm_size: 1gb
+
+volumes:
+  aliexpress-cache:
