@@ -34,6 +34,9 @@ docker compose up -d --build
 curl localhost:8000/health
 ```
 
+To use the published image instead of a local build, replace `build: .` in `docker-compose.yml`
+with `image: jez500/aliexpress-api:latest` (or a version, such as `jez500/aliexpress-api:0.1.0`).
+
 The browser container (`ghcr.io/browserless/chromium`) is optional. Without it, the service still
 does search, and product detail through the Affiliate API. To run without it, remove the `browser`
 service and the `BROWSER_CDP_URL` line from `docker-compose.yml`.
@@ -131,6 +134,15 @@ BROWSER_CDP_URL='ws://localhost:3000?token=…&stealth=true' CACHE_PATH=./cache.
 ```
 
 The tests use saved copies of real AliExpress responses (`tests/fixtures`). They do not call AliExpress.
+
+### CI and releases
+
+- `.github/workflows/tests.yml` runs lint and tests, then builds the image and checks that it answers
+  `/health`. It runs on pushes to `main` and on pull requests.
+- `.github/workflows/docker.yml` runs on a `v*` tag. It runs the tests, then pushes a multi-arch image
+  (amd64, arm64) to Docker Hub as `jez500/aliexpress-api`. Tag `v1.2.3` publishes `1.2.3`, `1.2` and
+  `latest`. A pre-release tag such as `v1.2.3-rc.1` publishes only `1.2.3-rc.1`.
+- The publish job needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
 ## Limits
 

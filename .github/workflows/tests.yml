@@ -1,0 +1,93 @@
+name: tests
+
+on:
+    push:
+        branches:
+            - main
+    pull_request:
+    # docker.yml calls this workflow, so a tag is published only when the checks pass.
+    workflow_call:
+
+permissions:
+    contents: read
+
+# Stacked pushes to one branch should not run the whole gate twice.
+# A called run shares the caller's group, so it gets its own prefix.
+concurrency:
+    group: tests-${{ github.workflow_ref }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    ci:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  enable-cache: true
+
+            - name: Install dependencies
+              run: uv sync --locked
+
+            - name: Lint
+              run: |
+                  uv run ruff check src tests
+                  uv run ruff format --check src tests
+
+            - name: Test
+              run: uv run pytest
+
+    # Build the image on every check, so a Dockerfile break shows before a tag.
+    # It does not push.
+    image:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Buildx
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+            - name: Build the image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  # One architecture is enough to prove it builds. The publish
+                  # workflow produces the multi-arch image.
+                  platforms: linux/amd64
+                  push: false
+                  load: true
+                  tags: aliexpress-api:ci
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+                  provenance: false
+
+            - name: Check the image starts and answers /health
+              run: |
+                  docker run -d --name ae-ci -p 8000:8000 aliexpress-api:ci
+
+                  for _ in $(seq 1 30); do
+                    if curl -fsS http://127.0.0.1:8000/health; then
+                      echo
+                      echo "The image started and answered /health."
+                      exit 0
+                    fi
+                    sleep 2
+                  done
+
+                  echo "The image did not answer /health in time." >&2
+                  docker logs ae-ci
+                  exit 1
+
+            - name: Stop the container
+              if: always()
+              run: docker rm -f ae-ci || true
