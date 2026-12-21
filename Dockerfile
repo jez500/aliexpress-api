@@ -2,7 +2,7 @@
 
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
-FROM python:3.14.11-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -11,7 +11,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-FROM python:3.14.11-slim-trixie
+FROM python:3.15.2-slim-trixie
 # The image needs only the Playwright client (its Node driver needs libatomic1).
 # The browser itself runs in its own container.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
