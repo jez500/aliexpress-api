@@ -2,6 +2,8 @@ name: docker
 
 on:
     push:
+        branches:
+            - main
         tags:
             - 'v*'
 
@@ -34,14 +36,16 @@ jobs:
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
                   images: ${{ env.IMAGE }}
-                  # v1.2.3 -> :1.2.3, :1.2, :latest
-                  # A pre-release tag (v1.2.3-rc.1) gets only :1.2.3-rc.1.
+                  # main   -> :latest, :main-<sha>
+                  # v1.2.3 -> :1.2.3, :1.2
+                  # Only main moves :latest, so a tag on an older commit cannot move it back.
                   flavor: |
                       latest=false
                   tags: |
+                      type=raw,value=latest,enable={{is_default_branch}}
+                      type=sha,prefix=main-,enable={{is_default_branch}}
                       type=semver,pattern={{version}}
                       type=semver,pattern={{major}}.{{minor}}
-                      type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
                   labels: |
                       org.opencontainers.image.title=AliExpress API
                       org.opencontainers.image.description=AliExpress search and product lookups as JSON, with REST and MCP endpoints

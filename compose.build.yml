@@ -1,0 +1,6 @@
+# For development in a clone of the repo: build the image from source instead of pulling it.
+#   docker compose -f docker-compose.yml -f compose.build.yml up -d --build
+services:
+  aliexpress-api:
+    image: aliexpress-api:local
+    build: .

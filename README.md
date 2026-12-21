@@ -28,25 +28,58 @@ page, the service pauses that backend for `BLOCK_COOLDOWN` seconds (default 900)
 
 ## Run it
 
+You need only [`docker-compose.yml`](docker-compose.yml). You do not need the rest of the repo.
+
 ```sh
-cp .env.example .env      # Set AE_CURRENCY / AE_COUNTRY, BROWSER_TOKEN and, optionally, API_KEY.
-docker compose up -d --build
+mkdir aliexpress-api && cd aliexpress-api
+curl -fsSLO https://raw.githubusercontent.com/jez500/aliexpress-api/main/docker-compose.yml
+echo "BROWSER_TOKEN=$(openssl rand -hex 24)" > .env
+docker compose up -d
 curl localhost:8000/health
 ```
 
-To use the published image instead of a local build, replace `build: .` in `docker-compose.yml`
-with `image: jez500/aliexpress-api:latest` (or a version, such as `jez500/aliexpress-api:0.1.0`).
+The compose file starts two containers:
 
-The browser container (`ghcr.io/browserless/chromium`) is optional. Without it, the service still
-does search, and product detail through the Affiliate API. To run without it, remove the `browser`
-service and the `BROWSER_CDP_URL` line from `docker-compose.yml`.
+- `jez500/aliexpress-api:latest`, the service, on port 8000.
+- `ghcr.io/browserless/chromium`, the browser. It publishes no port.
+
+### Settings
+
+Put settings in `.env`, next to `docker-compose.yml`. Every setting has a default, except `BROWSER_TOKEN`.
+See [`.env.example`](.env.example) for the full list. The ones you will most likely change:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `BROWSER_TOKEN` | (required) | Shared secret between the service and the browser container. |
+| `AE_CURRENCY` / `AE_COUNTRY` / `AE_LANGUAGE` | `USD` / `US` / `EN` | Default market. Each request can override it. |
+| `API_KEY` | empty | Key that clients must send. Empty allows every caller that can reach the port. |
+| `AE_APP_KEY` / `AE_APP_SECRET` / `AE_TRACKING_ID` | empty | Affiliate API credentials (optional). |
+| `PORT` | `8000` | Host port. |
+
+After you change `.env`, run `docker compose up -d` again.
+
+### Image tags
+
+| Tag | Built from |
+|---|---|
+| `latest` | The newest commit on `main`. |
+| `1.0.0`, `1.0` | A release tag (`v1.0.0`). Use one of these to stay on a release. |
+| `main-<sha>` | One commit on `main`. |
+
+To pin a release, change `image: jez500/aliexpress-api:latest` to, for example, `jez500/aliexpress-api:1.0`.
+
+### Without the browser
+
+The browser is optional. Without it, the service still does search, and product detail through the
+Affiliate API. To run without it, remove the `browser` service, the `depends_on` lines and the
+`BROWSER_CDP_URL` line from `docker-compose.yml`. Then `BROWSER_TOKEN` is not needed.
 
 ### Get an Affiliate API key (optional, recommended for price tracking)
 
 1. Create a developer account at <https://openservice.aliexpress.com>. Pick the **Affiliate** developer
    type, then create an app in the Affiliate category. AliExpress reviews it by hand.
 2. Sign up at <https://portals.aliexpress.com> and create a **tracking ID**.
-3. Put `AE_APP_KEY`, `AE_APP_SECRET` and `AE_TRACKING_ID` in `.env`, then restart.
+3. Put `AE_APP_KEY`, `AE_APP_SECRET` and `AE_TRACKING_ID` in `.env`, then run `docker compose up -d`.
 
 ## REST API
 
@@ -135,13 +168,21 @@ BROWSER_CDP_URL='ws://localhost:3000?token=…&stealth=true' CACHE_PATH=./cache.
 
 The tests use saved copies of real AliExpress responses (`tests/fixtures`). They do not call AliExpress.
 
+To run the stack from source instead of the published image:
+
+```sh
+cp .env.example .env
+docker compose -f docker-compose.yml -f compose.build.yml up -d --build
+```
+
 ### CI and releases
 
 - `.github/workflows/tests.yml` runs lint and tests, then builds the image and checks that it answers
   `/health`. It runs on pushes to `main` and on pull requests.
-- `.github/workflows/docker.yml` runs on a `v*` tag. It runs the tests, then pushes a multi-arch image
-  (amd64, arm64) to Docker Hub as `jez500/aliexpress-api`. Tag `v1.2.3` publishes `1.2.3`, `1.2` and
-  `latest`. A pre-release tag such as `v1.2.3-rc.1` publishes only `1.2.3-rc.1`.
+- `.github/workflows/docker.yml` runs on pushes to `main` and on `v*` tags. It runs the tests, then
+  pushes a multi-arch image (amd64, arm64) to Docker Hub as `jez500/aliexpress-api`:
+  - A push to `main` publishes `latest` and `main-<sha>`.
+  - Tag `v1.2.3` publishes `1.2.3` and `1.2`. Only `main` moves `latest`.
 - The publish job needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
 ## Limits

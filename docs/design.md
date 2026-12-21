@@ -38,6 +38,9 @@ The owner preferred no API key and no browser, and accepted a compromise if it w
 - Builder's call: no price history in this service. PriceBuddy stores history.
 - Builder's call: SQLite cache, 1 hour by default. Pacing for each backend, and a 15-minute pause after a block.
 - Builder's call: `/pricebuddy` returns HTML with Schema.org JSON-LD, because PriceBuddy expects HTML.
+- Owner: users run it from `docker-compose.yml` alone, with the published image `jez500/aliexpress-api`.
+  All settings are inline in that file, with defaults. Only `BROWSER_TOKEN` must go in `.env`.
+- Owner: a push to `main` publishes `latest`. A `v*` tag publishes its version (`1.2.3`, `1.2`).
 
 ## Left open
 

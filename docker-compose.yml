@@ -1,19 +1,54 @@
+# AliExpress API: search and product lookups as JSON, with REST and MCP endpoints.
+# https://github.com/jez500/aliexpress-api
+#
+# This file is all you need. Put it in an empty folder, then:
+#   1. Create a .env file next to it with at least:  BROWSER_TOKEN=<a long random value>
+#      (for example: echo "BROWSER_TOKEN=$(openssl rand -hex 24)" > .env)
+#   2. docker compose up -d
+#   3. curl localhost:8000/health
+#
+# Every other setting below has a default. Override one in .env, for example AE_CURRENCY=EUR.
+
 services:
   aliexpress-api:
-    build: .
-    image: aliexpress-api:local
+    image: jez500/aliexpress-api:latest
     restart: unless-stopped
-    env_file: .env
-    environment:
-      BROWSER_CDP_URL: ws://browser:3000?token=${BROWSER_TOKEN:?set BROWSER_TOKEN in .env}&stealth=true
     ports:
-      - "8000:8000"
+      - "${PORT:-8000}:8000"
+    environment:
+      # Market defaults. Each request can override them with ?currency=&country=&language=
+      AE_CURRENCY: ${AE_CURRENCY:-USD}
+      AE_COUNTRY: ${AE_COUNTRY:-US}
+      AE_LANGUAGE: ${AE_LANGUAGE:-EN}
+      # Key for this service. Empty allows every caller that can reach the port.
+      # Clients send it as "Authorization: Bearer <key>", "X-API-Key: <key>" or "?api_key=<key>".
+      API_KEY: ${API_KEY:-}
+      # Official Affiliate API (optional). Leave empty to use only the scraper and the browser.
+      AE_APP_KEY: ${AE_APP_KEY:-}
+      AE_APP_SECRET: ${AE_APP_SECRET:-}
+      AE_TRACKING_ID: ${AE_TRACKING_ID:-}
+      # The browser container below. Remove this line and the browser service to run without it.
+      BROWSER_CDP_URL: ws://browser:3000?token=${BROWSER_TOKEN:?set BROWSER_TOKEN in .env}&stealth=true
+      # Order in which the service tries the backends.
+      SEARCH_BACKENDS: ${SEARCH_BACKENDS:-affiliate,scrape}
+      PRODUCT_BACKENDS: ${PRODUCT_BACKENDS:-affiliate,browser}
+      # Cache lifetime in seconds.
+      CACHE_TTL_SEARCH: ${CACHE_TTL_SEARCH:-3600}
+      CACHE_TTL_PRODUCT: ${CACHE_TTL_PRODUCT:-3600}
+      # Minimum seconds between calls to AliExpress, for each backend.
+      AE_AFFILIATE_MIN_INTERVAL: ${AE_AFFILIATE_MIN_INTERVAL:-1.1}
+      SCRAPE_MIN_INTERVAL: ${SCRAPE_MIN_INTERVAL:-2}
+      BROWSER_MIN_INTERVAL: ${BROWSER_MIN_INTERVAL:-3}
+      # Seconds to pause a backend after AliExpress shows an anti-bot block.
+      BLOCK_COOLDOWN: ${BLOCK_COOLDOWN:-900}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - aliexpress-cache:/data
     depends_on:
       - browser
 
   # A headless Chrome for product detail and descriptions. Only the API container uses it.
+  # It publishes no port, so it is not reachable from outside the Compose network.
   browser:
     image: ghcr.io/browserless/chromium:v2.66.1
     restart: unless-stopped
